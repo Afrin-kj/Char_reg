@@ -1,0 +1,57 @@
+import tensorflow as tf
+import tensorflow_datasets as tfds
+import matplotlib.pyplot as plt
+import numpy as np
+
+# Load EMNIST Letters dataset (built-in in tensorflow_datasets)
+(ds_train, ds_test), ds_info = tfds.load(
+    'emnist/letters',
+    split=['train', 'test'],
+    shuffle_files=True,
+    as_supervised=True,
+    with_info=True,
+)
+
+# Normalize and batch dataset
+def normalize_img(image, label):
+    image = tf.cast(image, tf.float32) / 255.0
+    # Labels in EMNIST Letters start at 1 for 'A', shift to zero-based
+    label = label - 1
+    return image, label
+
+batch_size = 128
+ds_train = ds_train.map(normalize_img).batch(batch_size).prefetch(1)
+ds_test = ds_test.map(normalize_img).batch(batch_size).prefetch(1)
+
+# Build a simple CNN model
+model = tf.keras.Sequential([
+    tf.keras.layers.Reshape((28,28,1), input_shape=(28,28)),
+    tf.keras.layers.Conv2D(32, 3, activation='relu'),
+    tf.keras.layers.MaxPooling2D(),
+    tf.keras.layers.Conv2D(64, 3, activation='relu'),
+    tf.keras.layers.MaxPooling2D(),
+    tf.keras.layers.Flatten(),
+    tf.keras.layers.Dense(128, activation='relu'),
+    tf.keras.layers.Dense(26, activation='softmax')  # 26 letters
+])
+
+model.compile(
+    optimizer='adam',
+    loss='sparse_categorical_crossentropy',
+    metrics=['accuracy'],
+)
+
+# Train model (5 epochs for quick demo)
+model.fit(ds_train, epochs=5, validation_data=ds_test)
+
+# Get a batch of test images and labels
+for images, labels in ds_test.take(1):
+    preds = model.predict(images)
+    pred_labels = np.argmax(preds, axis=1)
+
+    # Show first 5 predictions with images
+    for i in range(5):
+        plt.imshow(images[i], cmap='gray')
+        plt.title(f"True: {chr(labels[i].numpy() + 65)} | Predicted: {chr(pred_labels[i] + 65)}")
+        plt.axis('off')
+        plt.show()
